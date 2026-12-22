@@ -39,5 +39,9 @@ spec:
       # every hostname listed below is routed down to this tenant cluster.
       exposeMethod: Proxied
       hosts:
-        - podinfo.demo.example.com  # <-- a domain routed to this tenant cluster
+        # <-- app host UNDER your tenant host: <app>.<tenant-host>
+        # (root tenant: <app>.<root-host>; child tenant: <app>.<tenant>.<root-host>).
+        # Proxied routes it through the parent (tenant-root) ingress, and the
+        # Cozystack wildcard *.<tenant-host> already resolves there (no extra DNS).
+        - podinfo.demo.example.com
       valuesOverride: {}

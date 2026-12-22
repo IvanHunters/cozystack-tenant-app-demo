@@ -4,7 +4,7 @@
 
 Пример приложения: [podinfo](https://github.com/stefanprodan/podinfo), крошечный веб-сервис с UI, пробами `/healthz`/`/readyz` и `/metrics`, удобный чтобы убедиться, что ingress реально доводит трафик до подов.
 
-Больше нравится кликать, чем копировать команды? Та же лаба через дашборд Cozystack, с `kubelogin` для доступа `kubectl`, лежит в [docs/dashboard-walkthrough.md](docs/dashboard-walkthrough.md).
+Больше нравится кликать, чем копировать команды? Та же лаба через дашборд Cozystack лежит в [docs/dashboard-walkthrough.md](docs/dashboard-walkthrough.md).
 
 ## Структура
 
@@ -26,14 +26,14 @@ app/ingress.yaml
 
 - Управляющий кластер Cozystack версии **v1.8.0 или новее**, с тенант-namespace (например `tenant-root`). Начиная с v1.8.0 пулы рабочих нод вынесены в отдельные ресурсы `KubernetesNodes`, что эта лаба и использует.
 - `kubectl`, настроенный на этот управляющий кластер.
-- DNS-имя, которое резолвится на ingress Cozystack и которое ты направишь на этот тенант-кластер. Замени плейсхолдер `podinfo.demo.example.com` везде.
+- Имя хоста для приложения **под доменом твоего тенанта**: `<app>.<tenant-host>` (например `podinfo.<tenant-host>`). `<tenant-host>` это домен твоего тенанта: у корневого тенанта это корневой домен платформы, у дочернего `<tenant>.<root-host>` (поэтому домен зависит от имени тенанта). Отдельная настройка DNS обычно не нужна: Cozystack держит wildcard `*.<tenant-host>` на родительском ingress. Плейсхолдер `podinfo.demo.example.com` в файлах замени на свой `podinfo.<tenant-host>`.
 
 ## Шаг 1: создать тенант-кластер Kubernetes и его пул нод
 
 Отредактируй `tenant/kubernetes.yaml` и замени плейсхолдеры:
 
 - `metadata.namespace`: твой тенант-namespace.
-- `spec.addons.ingressNginx.hosts[0]`: имя хоста, на котором будешь отдавать приложение.
+- `spec.addons.ingressNginx.hosts[0]`: хост приложения, поддомен твоего tenant-host (`podinfo.<tenant-host>`). Через `exposeMethod: Proxied` он маршрутизируется родительским (tenant-root) ingress в этот куб.
 
 Отредактируй `tenant/kubernetes-nodes.yaml` и выставь `metadata.namespace` и `spec.cluster` соответственно (имя ресурса должно остаться `<cluster>-md0`).
 
@@ -106,7 +106,7 @@ kubectl --namespace tenant-root delete kubernetes.apps.cozystack.io demo
 
 ## Заметки
 
-- **Публикация ingress.** `addons.ingressNginx.exposeMethod: Proxied` публикует ingress тенанта через родительский ingress Cozystack: каждое имя хоста из `addons.ingressNginx.hosts` маршрутизируется вниз, в этот тенант-кластер. Используй `LoadBalancer`, если нужен отдельный внешний адрес.
+- **Публикация ingress и домены.** `addons.ingressNginx.exposeMethod: Proxied` публикует ingress тенанта через родительский (tenant-root) ingress Cozystack: каждый хост из `addons.ingressNginx.hosts` маршрутизируется вниз, в этот куб. Чтобы это работало без ручного DNS, хосты должны быть поддоменами tenant-host (`<app>.<tenant-host>`): Cozystack держит wildcard `*.<tenant-host>` на родительском ingress. API-хост куба (`spec.host`) по умолчанию `kubernetes-<cluster>.<tenant-host>`. Используй `LoadBalancer`, если нужен отдельный внешний адрес вместо родительского ingress.
 - **Хост должен совпадать.** Имя хоста в `tenant/kubernetes.yaml` (`addons.ingressNginx.hosts`) и в `app/ingress.yaml` (`rules[].host`) должны быть идентичны, иначе родитель маршрутизирует запрос, а у ingress тенанта нет правила под него.
 - **ingressClassName.** Addon ingress тенанта ставит контроллер с классом `nginx`; `app/ingress.yaml` его использует.
 - **Размещение etcd.** `etcd.replicas: 3` даёт отказоустойчивый control plane, но три члена разъезжаются по трём разным нодам, и каждому нужен том из дефолтного StorageClass кластера. Если этот StorageClass есть не минимум на трёх нодах, третий член etcd останется в Pending, и control plane не поднимется. В этом случае либо нацель etcd на StorageClass, покрывающий достаточно нод, либо поставь `etcd.replicas: 1`.
