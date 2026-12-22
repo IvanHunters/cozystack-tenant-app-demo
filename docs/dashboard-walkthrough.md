@@ -1,53 +1,53 @@
-# Dashboard walkthrough
+# Прохождение через дашборд
 
-This is the point-and-click version of the lab. Instead of applying the `tenant/` manifests with `kubectl`, you create the tenant Kubernetes cluster and its worker pool from the Cozystack Dashboard, pull the cluster's kubeconfig, connect to it with `kubectl` through OIDC (`kubelogin`), and deploy the sample app into it.
+Это вариант лабы «мышкой». Вместо применения манифестов из `tenant/` через `kubectl` ты создаёшь тенант-кластер Kubernetes и его пул нод из дашборда Cozystack, забираешь kubeconfig кластера, подключаешься к нему через `kubectl` по OIDC (`kubelogin`) и разворачиваешь пример приложения внутрь.
 
-The `kubectl`-only path is in the [README](../README.md). This guide and that one end at the same place: podinfo served through the tenant ingress.
+Путь только через `kubectl` лежит в [README](../README.md). Этот гайд и тот приводят к одному итогу: podinfo, отдаваемый через ingress тенанта.
 
-## About the screenshots
+## Про скриншоты
 
-The images below are placeholders. Drop your own captures into `docs/images/` using the file names referenced here. Capture them on a clean cluster and crop out anything cluster-specific (real hostnames, tenant names, user emails) before committing, since this is a public repository.
+Картинки ниже: плейсхолдеры. Положи свои снимки в `docs/images/` под теми именами файлов, что указаны здесь. Снимай их на чистом кластере и обрезай всё, что относится к конкретному кластеру (реальные хосты, имена тенантов, email пользователей), перед коммитом, потому что это публичный репозиторий.
 
-## Prerequisites
+## Требования
 
-- A Cozystack management cluster, version **v1.8.0 or newer**, and access to its Dashboard.
-- A tenant you can deploy into (for example `tenant-root`), and dashboard sign-in for it.
-- For the `kubelogin` access path: the platform must have the OIDC server enabled (`authentication.oidc.enabled`). See the [Cozystack OIDC docs](https://cozystack.io/docs/operations/oidc/enable_oidc/). Without it, use the `admin.conf` break-glass path in Step 6 instead.
-- `kubectl` on your machine, plus [krew](https://krew.sigs.k8s.io/) for installing the `kubelogin` plugin.
-- A DNS name that resolves to the Cozystack ingress and is routed to this tenant cluster. This guide uses `podinfo.demo.example.com` as a placeholder.
+- Управляющий кластер Cozystack версии **v1.8.0 или новее** и доступ к его дашборду.
+- Тенант, в который можно разворачивать (например `tenant-root`), и вход в дашборд под ним.
+- Для пути доступа через `kubelogin`: на платформе должен быть включён OIDC-сервер (`authentication.oidc.enabled`). См. [доки Cozystack по OIDC](https://cozystack.io/docs/operations/oidc/enable_oidc/). Без него используй аварийный путь через `admin.conf` в Шаге 6.
+- `kubectl` на твоей машине плюс [krew](https://krew.sigs.k8s.io/) для установки плагина `kubelogin`.
+- DNS-имя, которое резолвится на ingress Cozystack и направлено на этот тенант-кластер. В гайде используется плейсхолдер `podinfo.demo.example.com`.
 
-## Step 1: open the Dashboard and switch to your tenant
+## Шаг 1: открыть дашборд и переключиться на свой тенант
 
-Sign in to the Cozystack Dashboard. Depending on how the platform is configured you either land on an OIDC login button that redirects you to Keycloak, or a token login where you paste the token from your tenant kubeconfig.
+Войди в дашборд Cozystack. В зависимости от настройки платформы ты попадёшь либо на кнопку OIDC-входа, которая перекидывает в Keycloak, либо на вход по токену, куда вставляешь токен из kubeconfig тенанта.
 
-Once in, switch the active tenant to the one you deploy into (for example `tenant-root`) using the tenant switcher.
+Внутри переключи активный тенант на тот, в который разворачиваешь (например `tenant-root`), через переключатель тенантов.
 
-![Dashboard tenant switcher](images/01-tenant-switch.png)
+![Переключатель тенантов в дашборде](images/01-tenant-switch.png)
 
-_Screenshot: the Dashboard with the tenant switcher set to your tenant._
+_Скриншот: дашборд с переключателем тенантов, выставленным на твой тенант._
 
-## Step 2: create the tenant Kubernetes cluster
+## Шаг 2: создать тенант-кластер Kubernetes
 
-Open the **Catalog** tab, find the **Kubernetes** application, and click **Deploy**.
+Открой вкладку **Catalog**, найди приложение **Kubernetes** и нажми **Deploy**.
 
-![Catalog with the Kubernetes application](images/02-catalog-kubernetes.png)
+![Catalog с приложением Kubernetes](images/02-catalog-kubernetes.png)
 
-_Screenshot: the Catalog tab, Kubernetes application selected._
+_Скриншот: вкладка Catalog, выбрано приложение Kubernetes._
 
-The deploy form has a **Visual editor** and a **YAML editor**; you can switch between them. Set the following:
+В форме деплоя есть **визуальный редактор** и **YAML-редактор**; между ними можно переключаться. Выстави следующее:
 
-- **Name**: `demo`. This cannot be changed after the cluster is deployed.
-- **Version**: a Kubernetes minor from `v1.31` to `v1.35` (this lab uses `v1.33`).
-- **Storage class**: `replicated` (cannot be changed after creation).
-- **etcd replicas**: `3` for a highly available control plane, or `1` for a single-node or small cluster. Three members spread across three distinct nodes and each needs a volume from the cluster's default StorageClass; if that class is not present on at least three nodes the third member stays Pending.
-- **Ingress controller**: enable the ingress-nginx addon, set its expose method to `Proxied`, and add your hostname (`podinfo.demo.example.com`) to its hosts list. `Proxied` publishes the tenant ingress through the parent Cozystack ingress.
-- **cert-manager**: enable it if you want TLS certificates inside the tenant cluster.
+- **Name**: `demo`. После деплоя кластера изменить нельзя.
+- **Version**: минорную версию Kubernetes от `v1.31` до `v1.35` (в лабе `v1.33`).
+- **Storage class**: `replicated` (после создания изменить нельзя).
+- **etcd replicas**: `3` для отказоустойчивого control plane или `1` для одной ноды или небольшого кластера. Три члена разъезжаются по трём разным нодам, и каждому нужен том из дефолтного StorageClass кластера; если этот класс есть не минимум на трёх нодах, третий член останется в Pending.
+- **Ingress-контроллер**: включи addon ingress-nginx, выставь способ публикации `Proxied` и добавь своё имя хоста (`podinfo.demo.example.com`) в список hosts. `Proxied` публикует ingress тенанта через родительский ingress Cozystack.
+- **cert-manager**: включи, если хочешь TLS-сертификаты внутри тенант-кластера.
 
-![Kubernetes deploy form](images/03-kubernetes-deploy-form.png)
+![Форма деплоя Kubernetes](images/03-kubernetes-deploy-form.png)
 
-_Screenshot: the Kubernetes deploy form with name, version, storage class, etcd and the ingress addon set._
+_Скриншот: форма деплоя Kubernetes с выставленными name, version, storage class, etcd и addon ingress._
 
-If you want `kubectl` access over OIDC (Step 7), switch to the **YAML editor** and add an `oidc` block. In `System` mode the cluster trusts the platform Keycloak realm and binds the users you list by email:
+Если нужен доступ `kubectl` по OIDC (Шаг 7), переключись в **YAML-редактор** и добавь блок `oidc`. В режиме `System` кластер доверяет realm платформенного Keycloak и привязывает перечисленных пользователей по email:
 
 ```yaml
 spec:
@@ -55,88 +55,88 @@ spec:
     mode: System
     users:
       - email: you@example.com
-        role: admin   # binds to ClusterRole/cluster-admin; "view" binds to ClusterRole/view
+        role: admin   # привязка к ClusterRole/cluster-admin; "view" привязывает к ClusterRole/view
 ```
 
-Click **Deploy**.
+Нажми **Deploy**.
 
-## Step 3: create the worker node pool
+## Шаг 3: создать пул рабочих нод
 
-Since Cozystack v1.8.0 the Kubernetes application creates no worker nodes on its own. Worker pools are a separate resource, one per pool, each named `<cluster>-<pool>` and pointing at its cluster.
+Начиная с Cozystack v1.8.0 приложение Kubernetes само рабочих нод не создаёт. Пулы нод вынесены в отдельный ресурс, по одному на пул, каждый назван `<cluster>-<pool>` и указывает на свой кластер.
 
-Back in the **Catalog**, find the **Kubernetes Nodes** application and click **Deploy**. Set:
+Снова в **Catalog** найди приложение **Kubernetes Nodes** и нажми **Deploy**. Выстави:
 
-- **Name**: `demo-md0` (the `<cluster>-md0` naming is what ties the pool to the `demo` cluster).
+- **Name**: `demo-md0` (именование `<cluster>-md0` и привязывает пул к кластеру `demo`).
 - **Cluster**: `demo`.
-- **Min replicas**: `1` (at least one, or the ingress controller has nowhere to run).
-- **Roles**: add `ingress-nginx` so the ingress controller schedules onto this pool.
-- **Instance type / disk size / storage class**: small values are fine for a lab (for example `u1.medium`, `20Gi`, `replicated`).
-- **Version**: keep it equal to the cluster version (`v1.33`).
+- **Min replicas**: `1` (хотя бы одна, иначе ingress-контроллеру негде запуститься).
+- **Roles**: добавь `ingress-nginx`, чтобы ingress-контроллер встал на этот пул.
+- **Instance type / disk size / storage class**: для лабы хватит маленьких значений (например `u1.medium`, `20Gi`, `replicated`).
+- **Version**: держи равной версии кластера (`v1.33`).
 
-![Kubernetes Nodes deploy form](images/04-kubernetes-nodes-form.png)
+![Форма деплоя Kubernetes Nodes](images/04-kubernetes-nodes-form.png)
 
-_Screenshot: the Kubernetes Nodes deploy form for `demo-md0`._
+_Скриншот: форма деплоя Kubernetes Nodes для `demo-md0`._
 
-Click **Deploy**.
+Нажми **Deploy**.
 
-## Step 4: wait for the cluster to become Ready
+## Шаг 4: дождаться статуса Ready
 
-Open the `demo` application page in the Dashboard and watch its status. Wait until the control plane, etcd, the worker node and the ingress controller are all up and the cluster reports Ready.
+Открой страницу приложения `demo` в дашборде и смотри статус. Дождись, пока control plane, etcd, рабочая нода и ingress-контроллер поднимутся, а кластер сообщит Ready.
 
-![Kubernetes application status](images/05-cluster-ready.png)
+![Статус приложения Kubernetes](images/05-cluster-ready.png)
 
-_Screenshot: the `demo` application page showing a Ready cluster._
+_Скриншот: страница приложения `demo` с кластером в статусе Ready._
 
-## Step 5: locate the kubeconfig in the Dashboard
+## Шаг 5: найти kubeconfig в дашборде
 
-Open the `demo` application page and go to its **Secrets** tab. You will see several kubeconfig files:
+Открой страницу приложения `demo` и перейди на его вкладку **Secrets**. Там будет несколько файлов kubeconfig:
 
-- `admin.conf`: standard kubeconfig for the cluster.
-- `super-admin.conf`: extended permissions, for troubleshooting and maintenance.
+- `admin.conf`: обычный kubeconfig кластера.
+- `super-admin.conf`: расширенные права, для диагностики и обслуживания.
 
-If you enabled OIDC in Step 2, the platform also writes an OIDC kubeconfig into a Secret named `kubernetes-demo-oidc-kubeconfig` in your tenant namespace. That file contains the cluster CA, the external API server URL, and a `kubectl oidc-login` exec block.
+Если ты включил OIDC в Шаге 2, платформа также пишет OIDC-kubeconfig в Secret с именем `kubernetes-demo-oidc-kubeconfig` в твоём тенант-namespace. Этот файл содержит CA кластера, внешний URL API-сервера и exec-блок `kubectl oidc-login`.
 
-![Secrets tab with kubeconfig files](images/06-secrets-kubeconfig.png)
+![Вкладка Secrets с файлами kubeconfig](images/06-secrets-kubeconfig.png)
 
-_Screenshot: the Secrets tab of the `demo` application page._
+_Скриншот: вкладка Secrets на странице приложения `demo`._
 
-## Step 6: fetch the kubeconfig
+## Шаг 6: забрать kubeconfig
 
-**OIDC path (recommended).** Fetch the OIDC kubeconfig from the management cluster:
+**Путь OIDC (рекомендуется).** Забери OIDC-kubeconfig с управляющего кластера:
 
 ```bash
 kubectl --namespace tenant-root get secret kubernetes-demo-oidc-kubeconfig \
   --output=jsonpath='{.data.kubeconfig}' | base64 -d > demo.kubeconfig
 ```
 
-**Break-glass path (no OIDC).** If the platform has no OIDC server, use the static admin kubeconfig instead and skip Step 7:
+**Аварийный путь (без OIDC).** Если OIDC-сервера на платформе нет, используй статический admin-kubeconfig и пропусти Шаг 7:
 
 ```bash
 kubectl --namespace tenant-root get secret kubernetes-demo-admin-kubeconfig \
   --output=go-template='{{ printf "%s\n" (index .data "admin.conf" | base64decode) }}' > demo.kubeconfig
 ```
 
-## Step 7: install kubelogin and connect
+## Шаг 7: поставить kubelogin и подключиться
 
-Install the `kubelogin` plugin:
+Поставь плагин `kubelogin`:
 
 ```bash
 kubectl krew install oidc-login
 ```
 
-Make the first call against the guest cluster. `kubectl oidc-login` opens the Keycloak login page in your browser on `localhost:8000` (falling back to `localhost:18000`), captures the token, and caches it locally. Later calls are silent until the token expires:
+Сделай первый вызов к гостевому кластеру. `kubectl oidc-login` откроет страницу входа Keycloak в браузере на `localhost:8000` (с запасным `localhost:18000`), поймает токен и закэширует его локально. Последующие вызовы идут молча, пока токен не истечёт:
 
 ```bash
 kubectl --kubeconfig demo.kubeconfig get nodes
 ```
 
-The worker node should report `Ready`.
+Рабочая нода должна быть в `Ready`.
 
-Note on CA: the generated kubeconfig carries the API server CA but not the OIDC issuer CA. If your Keycloak uses a private CA, pass it to `kubelogin`; see the [Cozystack private CA docs](https://cozystack.io/docs/operations/oidc/self-signed-certificates/).
+Про CA: сгенерированный kubeconfig несёт CA API-сервера, но не CA OIDC-издателя. Если твой Keycloak на приватном CA, передай его в `kubelogin`; см. [доки Cozystack по приватному CA](https://cozystack.io/docs/operations/oidc/self-signed-certificates/).
 
-## Step 8: deploy the application into the guest cluster
+## Шаг 8: развернуть приложение в гостевом кластере
 
-Edit `app/ingress.yaml` and set `spec.rules[0].host` to the hostname you configured in Step 2. Then apply the `app/` manifests against the guest cluster:
+Отредактируй `app/ingress.yaml` и выставь `spec.rules[0].host` в имя хоста из Шага 2. Затем примени манифесты `app/` к гостевому кластеру:
 
 ```bash
 kubectl --kubeconfig demo.kubeconfig apply --filename app/
@@ -146,25 +146,25 @@ kubectl --kubeconfig demo.kubeconfig apply --filename app/
 kubectl --kubeconfig demo.kubeconfig --namespace podinfo get pods,svc,ingress
 ```
 
-## Step 9: verify
+## Шаг 9: проверка
 
-Once DNS for your hostname points at the Cozystack ingress:
+Когда DNS для твоего хоста будет указывать на ingress Cozystack:
 
 ```bash
 curl --silent http://podinfo.demo.example.com/ | head
 ```
 
-You should get the podinfo JSON greeting, and the hostname opens the podinfo UI in a browser.
+Должен прийти JSON-приветствие podinfo, а хост открывает UI podinfo в браузере.
 
-## Cleanup
+## Удаление
 
-Remove the application from the guest cluster:
+Убери приложение из гостевого кластера:
 
 ```bash
 kubectl --kubeconfig demo.kubeconfig delete --filename app/
 ```
 
-Delete the worker pool and then the cluster. Order matters: delete pools before the cluster they belong to. You can do this from each application's page in the Dashboard (the delete action), or from the management cluster:
+Удали пул нод, затем кластер. Порядок важен: пулы удаляются до кластера, которому они принадлежат. Это можно сделать со страницы каждого приложения в дашборде (действие удаления) или с управляющего кластера:
 
 ```bash
 kubectl --namespace tenant-root delete kubernetesnodes.apps.cozystack.io demo-md0

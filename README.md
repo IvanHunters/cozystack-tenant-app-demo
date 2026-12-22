@@ -1,75 +1,75 @@
-# Cozystack tenant app lab
+# Лаба: приложение в тенант-кластере Cozystack
 
-A hands-on, copy-and-adapt lab that shows how to provision a tenant Kubernetes cluster on [Cozystack](https://cozystack.io), enable an ingress controller inside it, and deploy an application reachable through that ingress. Follow the steps in order and you end with a public URL serving the sample app.
+Практическая лаба в формате «скопируй и адаптируй»: как поднять тенант-кластер Kubernetes на [Cozystack](https://cozystack.io), включить внутри него ingress-контроллер и развернуть приложение, доступное через этот ingress. Выполняй шаги по порядку, и в конце получишь публичный URL, отдающий пример приложения.
 
-The sample application is [podinfo](https://github.com/stefanprodan/podinfo), a tiny web service with a UI, `/healthz`/`/readyz` probes and `/metrics`, handy for confirming that ingress actually routes traffic to your pods.
+Пример приложения: [podinfo](https://github.com/stefanprodan/podinfo), крошечный веб-сервис с UI, пробами `/healthz`/`/readyz` и `/metrics`, удобный чтобы убедиться, что ingress реально доводит трафик до подов.
 
-Prefer clicking to copy-pasting? The same lab done from the Cozystack Dashboard, with `kubelogin` for `kubectl` access, is in [docs/dashboard-walkthrough.md](docs/dashboard-walkthrough.md).
+Больше нравится кликать, чем копировать команды? Та же лаба через дашборд Cozystack, с `kubelogin` для доступа `kubectl`, лежит в [docs/dashboard-walkthrough.md](docs/dashboard-walkthrough.md).
 
-## Layout
+## Структура
 
 ```text
-tenant/kubernetes.yaml         # tenant K8s cluster (applied to the MANAGEMENT cluster)
-tenant/kubernetes-nodes.yaml   # worker node pool (applied to the MANAGEMENT cluster)
-app/namespace.yaml             # app resources (applied INSIDE the guest cluster)
+tenant/kubernetes.yaml         # тенант-кластер K8s (применяется на УПРАВЛЯЮЩИЙ кластер)
+tenant/kubernetes-nodes.yaml   # пул рабочих нод (применяется на УПРАВЛЯЮЩИЙ кластер)
+app/namespace.yaml             # ресурсы приложения (применяются ВНУТРИ гостевого кластера)
 app/deployment.yaml
 app/service.yaml
 app/ingress.yaml
 ```
 
-There are two clusters in play:
+В игре два кластера:
 
-- **Management cluster**: the Cozystack installation. You apply the two files under `tenant/` here, in your tenant namespace. They create a guest Kubernetes cluster and its worker pool.
-- **Guest cluster**: the tenant Kubernetes cluster that just got created. You apply everything under `app/` here.
+- **Управляющий кластер**: сама установка Cozystack. Сюда, в свой тенант-namespace, ты применяешь два файла из `tenant/`. Они создают гостевой кластер Kubernetes и его пул нод.
+- **Гостевой кластер**: тенант-кластер Kubernetes, который только что создался. Сюда ты применяешь всё из `app/`.
 
-## Prerequisites
+## Требования
 
-- A Cozystack management cluster, version **v1.8.0 or newer**, with a tenant namespace (e.g. `tenant-root`). Since v1.8.0 worker pools are separate `KubernetesNodes` resources, which is what this lab uses.
-- `kubectl` configured against that management cluster.
-- A DNS name that resolves to the Cozystack ingress and that you will route to this tenant cluster. Replace the `podinfo.demo.example.com` placeholder everywhere.
+- Управляющий кластер Cozystack версии **v1.8.0 или новее**, с тенант-namespace (например `tenant-root`). Начиная с v1.8.0 пулы рабочих нод вынесены в отдельные ресурсы `KubernetesNodes`, что эта лаба и использует.
+- `kubectl`, настроенный на этот управляющий кластер.
+- DNS-имя, которое резолвится на ingress Cozystack и которое ты направишь на этот тенант-кластер. Замени плейсхолдер `podinfo.demo.example.com` везде.
 
-## Step 1: create the tenant Kubernetes cluster and its worker pool
+## Шаг 1: создать тенант-кластер Kubernetes и его пул нод
 
-Edit `tenant/kubernetes.yaml` and replace the placeholders:
+Отредактируй `tenant/kubernetes.yaml` и замени плейсхолдеры:
 
-- `metadata.namespace`: your tenant namespace.
-- `spec.addons.ingressNginx.hosts[0]`: the hostname you will serve the app on.
+- `metadata.namespace`: твой тенант-namespace.
+- `spec.addons.ingressNginx.hosts[0]`: имя хоста, на котором будешь отдавать приложение.
 
-Edit `tenant/kubernetes-nodes.yaml` and set `metadata.namespace` and `spec.cluster` to match (the resource name must stay `<cluster>-md0`).
+Отредактируй `tenant/kubernetes-nodes.yaml` и выставь `metadata.namespace` и `spec.cluster` соответственно (имя ресурса должно остаться `<cluster>-md0`).
 
-Apply both to the **management** cluster:
+Примени оба файла на **управляющий** кластер:
 
 ```bash
 kubectl apply --filename tenant/kubernetes.yaml
 kubectl apply --filename tenant/kubernetes-nodes.yaml
 ```
 
-Watch the cluster come up (control plane, etcd, worker node, ingress controller):
+Следи, как кластер поднимается (control plane, etcd, рабочая нода, ingress-контроллер):
 
 ```bash
 kubectl --namespace tenant-root get kubernetes.apps.cozystack.io demo --watch
 ```
 
-Wait until it reports `Ready` with `WORKLOADS` true. The worker pool carries the `ingress-nginx` role, so the ingress controller runs on it; the pool must have at least one replica (`minReplicas: 1`) or the controller stays Pending.
+Дождись статуса `Ready` с `WORKLOADS` в true. Пул нод несёт роль `ingress-nginx`, поэтому ingress-контроллер запускается на нём; у пула должна быть хотя бы одна реплика (`minReplicas: 1`), иначе контроллер останется в Pending.
 
-## Step 2: get the guest cluster kubeconfig
+## Шаг 2: получить kubeconfig гостевого кластера
 
-From the **management** cluster (replace `tenant-root` and `demo` as needed):
+С **управляющего** кластера (замени `tenant-root` и `demo` при необходимости):
 
 ```bash
 kubectl get secret --namespace tenant-root kubernetes-demo-admin-kubeconfig \
   -o go-template='{{ printf "%s\n" (index .data "admin.conf" | base64decode) }}' > admin.conf
 ```
 
-Check you can reach the guest cluster and that the worker node is `Ready`:
+Проверь, что гостевой кластер доступен и рабочая нода в `Ready`:
 
 ```bash
 kubectl --kubeconfig admin.conf get nodes
 ```
 
-## Step 3: deploy the application into the guest cluster
+## Шаг 3: развернуть приложение в гостевом кластере
 
-Edit `app/ingress.yaml` and set `spec.rules[0].host` to the same hostname you put in `tenant/kubernetes.yaml`. Then apply everything against the **guest** cluster:
+Отредактируй `app/ingress.yaml` и выставь `spec.rules[0].host` в то же имя хоста, что указал в `tenant/kubernetes.yaml`. Затем примени всё к **гостевому** кластеру:
 
 ```bash
 kubectl --kubeconfig admin.conf apply --filename app/
@@ -79,36 +79,36 @@ kubectl --kubeconfig admin.conf apply --filename app/
 kubectl --kubeconfig admin.conf --namespace podinfo get pods,svc,ingress
 ```
 
-## Step 4: verify
+## Шаг 4: проверка
 
-Once DNS for your hostname points at the Cozystack ingress:
+Когда DNS для твоего хоста будет указывать на ingress Cozystack:
 
 ```bash
 curl --silent http://podinfo.demo.example.com/ | head
 ```
 
-You should get the podinfo JSON greeting. You can also open the hostname in a browser to see the podinfo UI.
+Должен прийти JSON-приветствие podinfo. Можно также открыть хост в браузере и увидеть UI podinfo.
 
-## Cleanup
+## Удаление
 
-Remove the application from the guest cluster:
+Убери приложение из гостевого кластера:
 
 ```bash
 kubectl --kubeconfig admin.conf delete --filename app/
 ```
 
-Remove the tenant cluster and its worker pool from the management cluster (this deletes the guest control plane, etcd and worker nodes):
+Убери тенант-кластер и его пул нод с управляющего кластера (это удаляет гостевой control plane, etcd и рабочие ноды):
 
 ```bash
 kubectl --namespace tenant-root delete kubernetesnodes.apps.cozystack.io demo-md0
 kubectl --namespace tenant-root delete kubernetes.apps.cozystack.io demo
 ```
 
-## Notes
+## Заметки
 
-- **Ingress exposure.** `addons.ingressNginx.exposeMethod: Proxied` publishes the tenant ingress through the parent Cozystack ingress: every hostname in `addons.ingressNginx.hosts` is routed down to this tenant cluster. Use `LoadBalancer` instead if you want a dedicated external address.
-- **Host must match.** The hostname in `tenant/kubernetes.yaml` (`addons.ingressNginx.hosts`) and in `app/ingress.yaml` (`rules[].host`) must be identical, otherwise the parent routes the request but the tenant ingress has no rule for it.
-- **ingressClassName.** The tenant ingress addon installs a controller with class `nginx`; `app/ingress.yaml` uses it.
-- **etcd placement.** `etcd.replicas: 3` gives a highly available control plane, but the three members spread across three distinct nodes and each needs a volume from the cluster's default StorageClass. If that StorageClass is not present on at least three nodes, the third etcd member stays Pending and the control plane never comes up. In that case either point etcd at a StorageClass that spans enough nodes, or set `etcd.replicas: 1`.
-- **Sizing.** `controlPlane.replicas: 1` and one small worker keep this cheap for a lab. For production use `controlPlane.replicas: 2` (or 3) and size the node pool for your workload.
-- **Kubernetes version.** `spec.version` accepts `v1.31` through `v1.35`. Keep the version in `tenant/kubernetes.yaml` and `tenant/kubernetes-nodes.yaml` identical.
+- **Публикация ingress.** `addons.ingressNginx.exposeMethod: Proxied` публикует ingress тенанта через родительский ingress Cozystack: каждое имя хоста из `addons.ingressNginx.hosts` маршрутизируется вниз, в этот тенант-кластер. Используй `LoadBalancer`, если нужен отдельный внешний адрес.
+- **Хост должен совпадать.** Имя хоста в `tenant/kubernetes.yaml` (`addons.ingressNginx.hosts`) и в `app/ingress.yaml` (`rules[].host`) должны быть идентичны, иначе родитель маршрутизирует запрос, а у ingress тенанта нет правила под него.
+- **ingressClassName.** Addon ingress тенанта ставит контроллер с классом `nginx`; `app/ingress.yaml` его использует.
+- **Размещение etcd.** `etcd.replicas: 3` даёт отказоустойчивый control plane, но три члена разъезжаются по трём разным нодам, и каждому нужен том из дефолтного StorageClass кластера. Если этот StorageClass есть не минимум на трёх нодах, третий член etcd останется в Pending, и control plane не поднимется. В этом случае либо нацель etcd на StorageClass, покрывающий достаточно нод, либо поставь `etcd.replicas: 1`.
+- **Размер.** `controlPlane.replicas: 1` и одна маленькая рабочая нода делают лабу дешёвой. Для прода бери `controlPlane.replicas: 2` (или 3) и размер пула нод под свою нагрузку.
+- **Версия Kubernetes.** `spec.version` принимает от `v1.31` до `v1.35`. Держи версию в `tenant/kubernetes.yaml` и `tenant/kubernetes-nodes.yaml` одинаковой.
