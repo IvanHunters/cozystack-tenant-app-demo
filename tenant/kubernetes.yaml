@@ -1,8 +1,11 @@
 # Tenant Kubernetes cluster for Cozystack.
 #
 # Apply this to the MANAGEMENT (Cozystack) cluster, inside your tenant namespace.
-# It provisions a guest Kubernetes cluster (Kamaji control plane + worker nodes)
+# It provisions a guest Kubernetes cluster (Kamaji control plane + dedicated etcd)
 # with an ingress-nginx controller exposed through the parent cluster.
+#
+# Worker nodes live in a SEPARATE KubernetesNodes resource (tenant/kubernetes-nodes.yaml),
+# not in this manifest. Requires Cozystack v1.8.0 or newer.
 #
 # Replace the two placeholders marked with <-- before applying.
 apiVersion: apps.cozystack.io/v1alpha1
@@ -11,7 +14,7 @@ metadata:
   name: demo
   namespace: tenant-root            # <-- your tenant namespace
 spec:
-  # External API endpoint hostname. Empty => defaults to "<name>.<tenant-host>".
+  # External API endpoint hostname. Empty means it defaults to "<name>.<tenant-host>".
   host: ""
 
   # Kubernetes minor version (allowed: v1.31 .. v1.35).
@@ -23,17 +26,11 @@ spec:
   controlPlane:
     replicas: 1                     # 1 is fine for a demo; use 2+ for production HA
 
-  # Worker nodes. This single group also carries the ingress-nginx controller,
-  # so it must have the "ingress-nginx" role and at least one replica, otherwise
-  # the ingress controller pods stay Pending.
-  nodeGroups:
-    md0:
-      minReplicas: 1
-      maxReplicas: 2
-      instanceType: "u1.medium"
-      diskSize: "20Gi"
-      roles:
-        - ingress-nginx
+  # Dedicated etcd for this cluster's control plane.
+  # 3 members = highly available (needs a StorageClass present on at least 3 nodes).
+  # Set replicas: 1 for a single-node cluster or when storage spans fewer nodes.
+  etcd:
+    replicas: 3
 
   addons:
     ingressNginx:
@@ -43,3 +40,4 @@ spec:
       exposeMethod: Proxied
       hosts:
         - podinfo.demo.example.com  # <-- a domain routed to this tenant cluster
+      valuesOverride: {}

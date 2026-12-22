@@ -1,0 +1,28 @@
+# Worker node pool for the tenant Kubernetes cluster.
+#
+# Apply this to the MANAGEMENT (Cozystack) cluster, in the SAME tenant namespace
+# as tenant/kubernetes.yaml. Since Cozystack v1.8.0 worker pools are managed as
+# separate KubernetesNodes resources (not as spec.nodeGroups on the Kubernetes CR).
+#
+# Naming rule: the resource must be named "<cluster>-<pool>", where <cluster> is
+# the Kubernetes CR name (here "demo"), so this pool is "demo-md0".
+#
+# This single pool also carries the ingress-nginx controller (roles: ingress-nginx),
+# so it must have at least one replica or the controller stays Pending.
+apiVersion: apps.cozystack.io/v1alpha1
+kind: KubernetesNodes
+metadata:
+  name: demo-md0
+  namespace: tenant-root            # <-- same tenant namespace as kubernetes.yaml
+spec:
+  cluster: demo                     # <-- Kubernetes CR name this pool attaches to
+  substrate: kubevirt
+  instanceType: "u1.medium"
+  diskSize: "20Gi"
+  minReplicas: 1
+  maxReplicas: 2
+  roles:
+    - ingress-nginx
+  # Worker system disks live-migrate, so they need an RWX (DRBD-backed) StorageClass.
+  storageClass: replicated
+  version: "v1.33"
