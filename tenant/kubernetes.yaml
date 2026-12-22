@@ -1,0 +1,45 @@
+# Tenant Kubernetes cluster for Cozystack.
+#
+# Apply this to the MANAGEMENT (Cozystack) cluster, inside your tenant namespace.
+# It provisions a guest Kubernetes cluster (Kamaji control plane + worker nodes)
+# with an ingress-nginx controller exposed through the parent cluster.
+#
+# Replace the two placeholders marked with <-- before applying.
+apiVersion: apps.cozystack.io/v1alpha1
+kind: Kubernetes
+metadata:
+  name: demo
+  namespace: tenant-root            # <-- your tenant namespace
+spec:
+  # External API endpoint hostname. Empty => defaults to "<name>.<tenant-host>".
+  host: ""
+
+  # Kubernetes minor version (allowed: v1.31 .. v1.35).
+  version: "v1.33"
+
+  # Default StorageClass inside the guest cluster.
+  storageClass: replicated
+
+  controlPlane:
+    replicas: 1                     # 1 is fine for a demo; use 2+ for production HA
+
+  # Worker nodes. This single group also carries the ingress-nginx controller,
+  # so it must have the "ingress-nginx" role and at least one replica, otherwise
+  # the ingress controller pods stay Pending.
+  nodeGroups:
+    md0:
+      minReplicas: 1
+      maxReplicas: 2
+      instanceType: "u1.medium"
+      diskSize: "20Gi"
+      roles:
+        - ingress-nginx
+
+  addons:
+    ingressNginx:
+      enabled: true
+      # "Proxied" exposes the controller through the parent cluster ingress:
+      # every hostname listed below is routed down to this tenant cluster.
+      exposeMethod: Proxied
+      hosts:
+        - podinfo.demo.example.com  # <-- a domain routed to this tenant cluster

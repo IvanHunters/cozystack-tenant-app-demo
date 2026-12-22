@@ -1,0 +1,22 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: podinfo
+  namespace: podinfo
+spec:
+  # ingressClassName must match the controller installed by the tenant cluster
+  # addon (addons.ingressNginx). On Cozystack tenant clusters this is "nginx".
+  ingressClassName: nginx
+  rules:
+    # This host must match an entry in the tenant cluster's
+    # addons.ingressNginx.hosts list (see ../tenant/kubernetes.yaml).
+    - host: podinfo.demo.example.com   # <-- same domain as in tenant/kubernetes.yaml
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: podinfo
+                port:
+                  number: 80

@@ -1,0 +1,3 @@
+# Guest cluster kubeconfig pulled during Step 2 — never commit it.
+admin.conf
+*.kubeconfig
