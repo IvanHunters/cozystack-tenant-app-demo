@@ -4,6 +4,8 @@ A hands-on, copy-and-adapt lab that shows how to provision a tenant Kubernetes c
 
 The sample application is [podinfo](https://github.com/stefanprodan/podinfo), a tiny web service with a UI, `/healthz`/`/readyz` probes and `/metrics`, handy for confirming that ingress actually routes traffic to your pods.
 
+Prefer clicking to copy-pasting? The same lab done from the Cozystack Dashboard, with `kubelogin` for `kubectl` access, is in [docs/dashboard-walkthrough.md](docs/dashboard-walkthrough.md).
+
 ## Layout
 
 ```text
