@@ -123,10 +123,10 @@ kubectl --kubeconfig demo.kubeconfig --namespace podinfo get ingress podinfo
 
 ## Шаг 8: проверка
 
-Когда DNS для вашего хоста будет указывать на ingress Cozystack:
+Хост под доменом вашего тенанта уже резолвится на ingress Cozystack через wildcard, отдельная настройка DNS не нужна. Обратитесь к своему хосту:
 
 ```bash
-curl --silent http://podinfo.demo.example.com/ | head
+curl --silent http://podinfo.<tenant-host>/ | head
 ```
 
 Должен прийти JSON-приветствие podinfo, а хост открывает UI podinfo в браузере.
